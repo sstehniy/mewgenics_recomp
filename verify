@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+if [[ $# -gt 1 || ( $# == 1 && $1 != --full ) ]]; then
+    echo "Usage: ./verify [--full]" >&2
+    exit 2
+fi
+if [[ ! -x build/venv/bin/python || ! -f build/native/build.ninja ]]; then
+    echo "Run ./setup.sh with your Mewgenics folder first." >&2
+    exit 1
+fi
+build/venv/bin/python tools/game.py "$@"
+build/venv/bin/python -c 'import capstone, pefile'
+echo "Building the Win64 test and native runtime. See build/compile.log for details."
+cmake --build build/native --target preflight --parallel "${JOBS:-6}" >build/compile.log 2>&1 || {
+    tail -60 build/compile.log >&2
+    exit 1
+}
+ctest --test-dir build/native --no-tests=error --output-on-failure

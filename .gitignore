@@ -1,0 +1,13 @@
+/build/
+/game
+/ref/
+/gen/
+/work/
+/out/
+*.exe
+*.dll
+*.gpak
+*.sav
+*.dSYM/
+__pycache__/
+.DS_Store
