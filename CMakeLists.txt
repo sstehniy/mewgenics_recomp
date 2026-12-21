@@ -10,8 +10,7 @@ set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
 set(BUILD_SHARED_LIBS OFF)
 include(cmake/Dependencies.cmake)
 
-# The runtime's import and dispatch headers are specific to each translated input.
-function(add_mac_host target generated)
+function(add_guest target generated)
   add_library(${target}_guest OBJECT ${ARGN})
   target_include_directories(${target}_guest PRIVATE "${runtime}/include" "${generated}")
   target_compile_options(${target}_guest PRIVATE -O1 -w -fwrapv -fno-strict-aliasing
@@ -20,7 +19,11 @@ function(add_mac_host target generated)
   foreach(unit IN LISTS slow_units)
     set_source_files_properties("${generated}/${unit}.c" PROPERTIES COMPILE_OPTIONS -O0)
   endforeach()
+endfunction()
 
+# The runtime's import and dispatch headers are specific to each translated input.
+function(add_mac_host target generated)
+  add_guest(${target} "${generated}" ${ARGN})
   file(GLOB sources CONFIGURE_DEPENDS "${runtime}/src/*.c")
   list(REMOVE_ITEM sources "${runtime}/src/w64_jit.c")
   add_executable(${target} ${sources} "${runtime}/include/eh64.c"
@@ -60,3 +63,11 @@ enable_testing()
 add_test(NAME win64 COMMAND preflight --fixture "${fixture}/test.exe")
 add_test(NAME metal COMMAND preflight --metal)
 set_tests_properties(win64 metal PROPERTIES TIMEOUT 60)
+
+# ./translate.sh writes these files. Build them with ./compile.sh.
+set(game_gen "${CMAKE_CURRENT_SOURCE_DIR}/build/game/gen")
+file(GLOB game_units CONFIGURE_DEPENDS "${game_gen}/recomp_*.c")
+if(game_units)
+  add_guest(mewgenics "${game_gen}" ${game_units})
+  set_target_properties(mewgenics_guest PROPERTIES EXCLUDE_FROM_ALL ON)
+endif()
