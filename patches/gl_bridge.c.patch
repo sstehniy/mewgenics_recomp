@@ -1,0 +1,16 @@
+--- a/gl_bridge.c
++++ b/gl_bridge.c
+@@ -19,8 +19,13 @@
+ extern const unsigned gl_thunk_count;
+ 
+ const char *w64_current_hostfn(void);
++/* The game's static destructors delete textures after SDL has shut down. Windows ignores GL calls
++ * without a context, so do the same once main has returned. */
++int w64_main_returned;
++static uint64_t gl_no_context(void) { return 0; }
+ void *gl_host_proc(const char *name)
+ {
++    if (w64_main_returned) return (void *)gl_no_context;
+     void *p = (void *)SDL_GL_GetProcAddress(name);
+     return p;
+ }

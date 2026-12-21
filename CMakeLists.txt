@@ -21,11 +21,27 @@ function(add_guest target generated)
   endforeach()
 endfunction()
 
+# Patch copies of runtime sources, which leaves the pinned download untouched.
+set(patched "${CMAKE_CURRENT_BINARY_DIR}/patched")
+file(MAKE_DIRECTORY "${patched}")
+file(GLOB patches CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/patches/*.patch")
+set(patched_sources)
+foreach(patch IN LISTS patches)
+  cmake_path(GET patch STEM LAST_ONLY name)
+  add_custom_command(OUTPUT "${patched}/${name}"
+    COMMAND patch -s -o "${patched}/${name}" "${runtime}/src/${name}" "${patch}"
+    DEPENDS "${patch}" "${runtime}/src/${name}" VERBATIM)
+  list(APPEND patched_sources "${name}")
+endforeach()
+
 # The runtime's import and dispatch headers are specific to each translated input.
 function(add_mac_host target generated)
   add_guest(${target} "${generated}" ${ARGN})
   file(GLOB sources CONFIGURE_DEPENDS "${runtime}/src/*.c")
   list(REMOVE_ITEM sources "${runtime}/src/w64_jit.c")
+  foreach(name IN LISTS patched_sources)
+    list(TRANSFORM sources REPLACE "^${runtime}/src/${name}$" "${patched}/${name}")
+  endforeach()
   add_executable(${target} ${sources} "${runtime}/include/eh64.c"
     "${runtime}/src/glsl_xlate.cpp" $<TARGET_OBJECTS:${target}_guest>)
   target_include_directories(${target} PRIVATE "${runtime}/include" "${runtime}/src"
@@ -64,10 +80,15 @@ add_test(NAME win64 COMMAND preflight --fixture "${fixture}/test.exe")
 add_test(NAME metal COMMAND preflight --metal)
 set_tests_properties(win64 metal PROPERTIES TIMEOUT 60)
 
-# ./translate.sh writes these files. Build them with ./compile.sh.
+# ./translate.sh writes these files. Build the game with ./compile.sh.
 set(game_gen "${CMAKE_CURRENT_SOURCE_DIR}/build/game/gen")
 file(GLOB game_units CONFIGURE_DEPENDS "${game_gen}/recomp_*.c")
 if(game_units)
-  add_guest(mewgenics "${game_gen}" ${game_units})
-  set_target_properties(mewgenics_guest PROPERTIES EXCLUDE_FROM_ALL ON)
+  add_mac_host(mewgenics "${game_gen}" ${game_units})
+  target_sources(mewgenics PRIVATE src/main.c)
+  target_compile_definitions(mewgenics PRIVATE
+    MEW_DEFAULT_GAME="${CMAKE_CURRENT_SOURCE_DIR}/game")
+  # Translated frames live on the host stack.
+  target_link_options(mewgenics PRIVATE -Wl,-stack_size,0x10000000)
+  set_target_properties(mewgenics mewgenics_guest PROPERTIES EXCLUDE_FROM_ALL ON)
 endif()

@@ -1,6 +1,6 @@
 # Mewgenics for Apple Silicon
 
-This repository prepares and tests a native ARM64 toolchain for the Windows x64 build **1.1.21239**. The game code can be translated and compiled for ARM64. There is no macOS host yet, so it can't be launched.
+This repository recompiles the Windows x64 build **1.1.21239** into a native ARM64 macOS program that draws through ANGLE Metal. It boots to the main menu and starts a new game. Combat, controllers and long sessions are untested.
 
 ## Setup
 
@@ -15,16 +15,26 @@ The first command verifies both files by SHA-256, links only `Mewgenics.exe` and
 
 `./verify` checks the executable hash and archive size, rebuilds changed test code and runs the tests. Use `./verify --full` to recheck the full 5.1 GB archive. Set `JOBS` to change the default of six build jobs. For details see `build/configure.log`, `build/compile.log` and `build/native/Testing/Temporary/LastTest.log`.
 
-## Game code
+## Build and run
 
 ```sh
 ./translate.sh
 ./compile.sh
+build/native/mewgenics
 ```
 
 `./translate.sh` converts `Mewgenics.exe` to C in `build/game/gen`. Expect 56,259 functions, zero lift errors and 1,940 untranslated sites. Most of those sites are AVX code, which the runtime's CPUID hides from the game, or data decoded as instructions. The runtime logs a `[todo]` line for any site it reaches. Set `W64_TODO_FATAL=1` to stop there instead.
 
-`./compile.sh` builds the result into ARM64 object files. Both scripts leave unchanged files alone, so repeat runs only rebuild what changed. Logs are in `build/game/`.
+`./compile.sh` compiles the result and links it with the [macOS host](src/main.c) as `build/native/mewgenics`. Both scripts leave unchanged files alone, so repeat runs only rebuild what changed. Logs are in `build/game/`.
+
+The game reads its files from `game/`. Saves and settings go to `~/Library/Application Support/Mewgenics Recomp`. Use `--game DIR` and `--user DIR` to change either.
+
+Runtime changes for macOS live in `patches/` and are applied to copies of the pinned sources:
+
+- **`sdl_bridge.c`** converts the pointer from points to pixels, which the game expects on Retina displays. It also removes the iPad resolution limit.
+- **`gl_bridge.c`** ignores OpenGL calls that the game makes after its window has closed.
+
+`tools/run_test.sh NAME SECONDS [VAR=value ...]` launches the game with separate test saves and writes a log and frame captures to `build/run/`. Useful variables are `W64_INPUT` (scripted input), `W64_GLCHECK=1` and `W64_TRACE=1`. Add `W64_TOUCH=1` for scripted clicks, because the game otherwise reads the real pointer.
 
 ## What the tests cover
 

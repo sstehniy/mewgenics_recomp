@@ -1,0 +1,102 @@
+--- a/sdl_bridge.c
++++ b/sdl_bridge.c
+@@ -65,6 +65,8 @@
+     w64_log("[sdl] SDL_RunApp -> main %#llx (argc %d)", (unsigned long long)mainf, argc);
+     uint64_t r = w64_call(c, mainf, 2, (uint64_t)argc, argv);
+     w64_log("[sdl] main returned %d", (int)r);
++    extern int w64_main_returned;
++    w64_main_returned = 1;
+     RET((uint32_t)r);
+ }
+ 
+@@ -216,6 +218,31 @@
+     bool r = SDL_Init(flags);
+ #endif
+     RET((uint64_t)r);
++}
++/* macOS reports the pointer in points, but the game compares it with the window size in pixels,
++ * which are the same thing on Windows. */
++static SDL_Window *g_window;
++static float pointer_scale(void)
++{
++    float d = g_window ? SDL_GetWindowPixelDensity(g_window) : 1.0f;
++    return d > 0.0f ? d : 1.0f;
++}
++static void scale_pointer_event(SDL_Event *e)
++{
++    float s = pointer_scale();
++    switch (e->type) {
++    case SDL_EVENT_MOUSE_MOTION: e->motion.x *= s; e->motion.y *= s; e->motion.xrel *= s; e->motion.yrel *= s; break;
++    case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_BUTTON_UP: e->button.x *= s; e->button.y *= s; break;
++    case SDL_EVENT_MOUSE_WHEEL: e->wheel.mouse_x *= s; e->wheel.mouse_y *= s; break;
++    }
++}
++static void SDL_WarpMouseInWindow_(CPU *c)
++{
++    float s = pointer_scale(), x, y;
++    memcpy(&x, &c->xmm[1], 4);
++    memcpy(&y, &c->xmm[2], 4);
++    SDL_WarpMouseInWindow(AP(0), x / s, y / s);
++    RETV();
+ }
+ static void SDL_CreateWindow_(CPU *c)
+ {
+@@ -242,6 +269,7 @@
+ #endif
+     w64_log("[sdl] CreateWindow %dx%d flags %#llx -> %p", ww, wh, (unsigned long long)fl, (void *)w);
+     w64_apply_render_size(w);
++    if (w) g_window = w;
+     RET((uintptr_t)w);
+ }
+ static void SDL_DestroyWindow_(CPU *c)
+@@ -260,6 +288,7 @@
+ #else
+     SDL_DestroyWindow(w);
+ #endif
++    if (w == g_window) g_window = NULL;
+     RETV();
+ }
+ static void SDL_GetWindowSizeInPixels_(CPU *c)
+@@ -267,9 +296,6 @@
+     SDL_Window *w = AP(0);
+     int pw = 0, ph = 0;
+     bool r = SDL_GetWindowSizeInPixels(w, &pw, &ph);
+-#ifdef __APPLE__
+-    if (r && pw > 1400) { pw /= 2; ph /= 2; }
+-#endif
+     if (A(1)) wr32(A(1), (uint32_t)pw);
+     if (A(2)) wr32(A(2), (uint32_t)ph);
+     RET((uint64_t)r);
+@@ -517,10 +543,12 @@
+ static void SDL_GetMouseState_(CPU *c)
+ {
+     float *x = AP(0), *y = AP(1);
+-    if (!g_touch || !g_mtrack) RET(SDL_GetMouseState(x, y));
+-    if (x) *x = g_mx;
+-    if (y) *y = g_my;
+-    RET(g_mbtn);
++    float s = pointer_scale(), px = g_mx, py = g_my;
++    SDL_MouseButtonFlags b = g_mbtn;
++    if (g_touch <= 0 || !g_mtrack) b = SDL_GetMouseState(&px, &py);
++    if (x) *x = px * s;
++    if (y) *y = py * s;
++    RET(b);
+ }
+ static void SDL_PollEvent_(CPU *c)
+ {
+@@ -568,6 +596,7 @@
+     if (r) {
+         g_events++;
+         if (g_touch) track_mouse(e);
++        scale_pointer_event(e);
+         if (w64_trace) w64_log("[ev] type %#x", e->type);
+         if (e->type >= SDL_EVENT_TERMINATING && e->type <= SDL_EVENT_DID_ENTER_FOREGROUND) w64_log("[ev] app lifecycle event %#x", e->type);
+         if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN && e->button.button == SDL_BUTTON_RIGHT) w64_log("[ev] right button down at %.0f,%.0f", e->button.x, e->button.y);
+@@ -847,6 +876,7 @@
+     { "w64sdl.dll", "SDL_GetPlatform", SDL_GetPlatform_ },
+     { "w64sdl.dll", "SDL_PollEvent", SDL_PollEvent_ },
+     { "w64sdl.dll", "SDL_GetMouseState", SDL_GetMouseState_ },
++    { "w64sdl.dll", "SDL_WarpMouseInWindow", SDL_WarpMouseInWindow_ },
+     { "w64sdl.dll", "SDL_Init", SDL_Init_ },
+     { "w64sdl.dll", "SDL_CreateWindow", SDL_CreateWindow_ },
+     { "w64sdl.dll", "SDL_DestroyWindow", SDL_DestroyWindow_ },
