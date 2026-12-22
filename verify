@@ -11,6 +11,7 @@ if [[ ! -x build/venv/bin/python || ! -f build/native/build.ninja ]]; then
 fi
 build/venv/bin/python tools/game.py "$@"
 build/venv/bin/python -c 'import capstone, pefile'
+build/venv/bin/python tools/shaders.py
 echo "Building the Win64 test and native runtime. See build/compile.log for details."
 cmake --build build/native --target preflight --parallel "${JOBS:-6}" >build/compile.log 2>&1 || {
     tail -60 build/compile.log >&2

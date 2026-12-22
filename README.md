@@ -1,6 +1,6 @@
 # Mewgenics for Apple Silicon
 
-This repository recompiles the Windows x64 build **1.1.21239** into a native ARM64 macOS program that draws through ANGLE Metal. It boots to the main menu and starts a new game. Combat, controllers and long sessions are untested.
+This repository recompiles the Windows x64 build **1.1.21239** into a native ARM64 macOS program with its own Metal renderer. It boots, starts and loads games, and combat works. Whole battles with enemy turns, controllers and long sessions are untested.
 
 ## Setup
 
@@ -11,7 +11,7 @@ Use an Apple Silicon Mac with a graphical login, Xcode or Command Line Tools, na
 ./verify
 ```
 
-The first command verifies both files by SHA-256, links only `Mewgenics.exe` and `resources.gpak` under `game/`, downloads pinned dependencies into `build/` and runs both tests. It accepts the installation directory or its parent. Keep the original files in place. Subsequent setup runs can omit the path. Git ignores the links, environment, dependencies and generated output.
+The first command verifies both files by SHA-256, links only `Mewgenics.exe` and `resources.gpak` under `game/`, downloads pinned dependencies into `build/` and runs the tests. It accepts the installation directory or its parent. Keep the original files in place. Subsequent setup runs can omit the path. Git ignores the links, environment, dependencies and generated output.
 
 `./verify` checks the executable hash and archive size, rebuilds changed test code and runs the tests. Use `./verify --full` to recheck the full 5.1 GB archive. Set `JOBS` to change the default of six build jobs. For details see `build/configure.log`, `build/compile.log` and `build/native/Testing/Temporary/LastTest.log`.
 
@@ -31,14 +31,20 @@ The game reads its files from `game/`. Saves and settings go to `~/Library/Appli
 
 Runtime changes for macOS live in `patches/` and are applied to copies of the pinned sources:
 
-- **`sdl_bridge.c`** converts the pointer from points to pixels, which the game expects on Retina displays. It also removes the iPad resolution limit.
-- **`gl_bridge.c`** ignores OpenGL calls that the game makes after its window has closed.
+- **`sdl_bridge.c`** converts the pointer from points to pixels, which the game expects on Retina displays. It also removes the iPad resolution limit and opens a Metal window.
 
-`tools/run_test.sh NAME SECONDS [VAR=value ...]` launches the game with separate test saves and writes a log and frame captures to `build/run/`. Useful variables are `W64_INPUT` (scripted input), `W64_GLCHECK=1` and `W64_TRACE=1`. Add `W64_TOUCH=1` for scripted clicks, because the game otherwise reads the real pointer.
+## Graphics
+
+The game's own code still makes OpenGL calls. [gpu_bridge.c](src/gpu_bridge.c) receives them, [gpu.mm](src/gpu.mm) carries them out directly in Metal, and [gpu_shader.cpp](src/gpu_shader.cpp) translates the game's GLSL to Metal's shading language when the game loads each shader. macOS OpenGL and ANGLE are not involved.
+
+The renderer covers the functions this game can call, not OpenGL in general. It logs a `[gpu] PROBLEM` line the first time the game asks for something it does not support.
+
+`tools/run_test.sh NAME SECONDS [VAR=value ...]` launches the game with separate test saves and writes a log and frame captures to `build/run/`. Useful variables are `W64_INPUT` (scripted input), `W64_TRACE=1` and `MTL_DEBUG_LAYER=1` (Apple's Metal checks). Add `W64_TOUCH=1` for scripted clicks, because the game otherwise reads the real pointer.
 
 ## What the tests cover
 
 - **Win64** builds [a freestanding x64 executable](tests/fixture.c) at the game's preferred image base. The patched recompiler translates it to C, Apple Clang produces ARM64 code, and the runtime runs two thread-local storage callbacks before the entry point. The expected return value is 42.
-- **Metal** creates a hidden SDL3 window. The [graphics test](tests/preflight.c) sends desktop GLSL through the Win64 bridge and the shader translator, draws a triangle and checks the pixel color and buffer swap. It fails unless ANGLE reports a Metal renderer.
+- **Metal** creates a hidden SDL3 window. The [graphics test](tests/preflight.c) draws through the Win64 bridge and checks the pixels for orientation, textures, multisampling, stencil, buffer updates and partial clears.
+- **Shaders** copies the game's shaders out of the archive, builds each one in both of the game's modes and draws with it. It skips `cursor_latched.shader`, which needs OpenGL 4.3 and which the game replaces with `cursor_basic.shader`.
 
-The build uses the [Darwin fork](https://github.com/Wahadinho/Mewgenics-iOS/tree/39f596ba9b33d1180b67a1a5bab6f393decbba88) of [mewgenics-android](https://github.com/platypus03-afk/mewgenics-android) for its runtime and patched [pcrecomp](https://github.com/sp00nznet/pcrecomp/tree/35548b8d0fd8aa853da67edcf7cd6134f6b9cdc7). It links SDL 3.2.12 and [Godot's macOS ARM64 ANGLE libraries](https://github.com/godotengine/godot-angle-static/releases/tag/chromium/8118). The pins are in [Dependencies.cmake](cmake/Dependencies.cmake) and [requirements.txt](tools/requirements.txt).
+The build uses the [Darwin fork](https://github.com/Wahadinho/Mewgenics-iOS/tree/39f596ba9b33d1180b67a1a5bab6f393decbba88) of [mewgenics-android](https://github.com/platypus03-afk/mewgenics-android) for its runtime and patched [pcrecomp](https://github.com/sp00nznet/pcrecomp/tree/35548b8d0fd8aa853da67edcf7cd6134f6b9cdc7). It links SDL 3.2.12, glslang and SPIRV-Cross. The pins are in [Dependencies.cmake](cmake/Dependencies.cmake) and [requirements.txt](tools/requirements.txt).

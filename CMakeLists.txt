@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(MewgenicsMac LANGUAGES C CXX OBJC)
+project(MewgenicsMac LANGUAGES C CXX OBJC OBJCXX)
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR NOT CMAKE_OSX_ARCHITECTURES STREQUAL "arm64")
   message(FATAL_ERROR "Run ./setup.sh on Apple Silicon to configure the native build")
 endif()
@@ -38,17 +38,21 @@ endforeach()
 function(add_mac_host target generated)
   add_guest(${target} "${generated}" ${ARGN})
   file(GLOB sources CONFIGURE_DEPENDS "${runtime}/src/*.c")
-  list(REMOVE_ITEM sources "${runtime}/src/w64_jit.c")
+  # src/gpu* replaces the OpenGL layer.
+  list(REMOVE_ITEM sources "${runtime}/src/w64_jit.c" "${runtime}/src/gl_bridge.c" "${runtime}/src/gl_es.c")
   foreach(name IN LISTS patched_sources)
     list(TRANSFORM sources REPLACE "^${runtime}/src/${name}$" "${patched}/${name}")
   endforeach()
-  add_executable(${target} ${sources} "${runtime}/include/eh64.c"
-    "${runtime}/src/glsl_xlate.cpp" $<TARGET_OBJECTS:${target}_guest>)
-  target_include_directories(${target} PRIVATE "${runtime}/include" "${runtime}/src"
-    "${generated}" "${third_party}/glslang-14.3.0" "${third_party}/angle-ios/include")
+  # gpu_bridge.c comes first so that its functions win over those in sdl_bridge.c.
+  add_executable(${target} src/gpu_bridge.c src/gpu.mm src/gpu_shader.cpp ${sources}
+    "${runtime}/include/eh64.c" $<TARGET_OBJECTS:${target}_guest>)
+  target_include_directories(${target} PRIVATE src "${runtime}/include" "${runtime}/src"
+    "${generated}" "${third_party}/glslang-14.3.0")
+  set_source_files_properties(src/gpu.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wall;-Wextra")
   target_compile_options(${target} PRIVATE -O2 -fwrapv -fno-strict-aliasing -ffp-contract=off -fsigned-char)
   target_link_libraries(${target} PRIVATE SDL3::SDL3-static glslang
-    glslang-default-resource-limits SPIRV spirv-cross-glsl spirv-cross-core)
+    glslang-default-resource-limits SPIRV spirv-cross-msl spirv-cross-glsl spirv-cross-core
+    "-framework Metal" "-framework QuartzCore" "-framework AppKit")
 endfunction()
 
 # Only the freestanding test goes through the lifter during setup.
@@ -78,7 +82,8 @@ target_sources(preflight PRIVATE tests/preflight.c)
 enable_testing()
 add_test(NAME win64 COMMAND preflight --fixture "${fixture}/test.exe")
 add_test(NAME metal COMMAND preflight --metal)
-set_tests_properties(win64 metal PROPERTIES TIMEOUT 60)
+add_test(NAME shaders COMMAND preflight --shaders "${CMAKE_CURRENT_SOURCE_DIR}/build/game/shaders")
+set_tests_properties(win64 metal shaders PROPERTIES TIMEOUT 60)
 
 # ./translate.sh writes these files. Build the game with ./compile.sh.
 set(game_gen "${CMAKE_CURRENT_SOURCE_DIR}/build/game/gen")

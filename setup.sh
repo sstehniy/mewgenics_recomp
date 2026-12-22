@@ -32,7 +32,7 @@ fi
 
 cd "$root"
 "$python" -m pip --disable-pip-version-check install --only-binary=:all: --require-hashes -r tools/requirements.txt
-echo "Configuring ARM64, SDL3 and ANGLE Metal..."
+echo "Configuring ARM64, SDL3 and the shader compilers..."
 cmake -S . -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_POLICY_VERSION_MINIMUM=3.10 \
     -DFETCHCONTENT_FULLY_DISCONNECTED=OFF >build/configure.log 2>&1 || {

@@ -5,6 +5,8 @@
 #include <execinfo.h>
 #include <limits.h>
 #include <signal.h>
+#include <mach-o/dyld.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -13,7 +15,7 @@
 #endif
 
 extern char w64_gamedir[1024], w64_userdir[1024];
-extern int w64_gles, w64_glcheck, w64_trace;
+extern int w64_trace;
 void w64_backtrace(CPU *c);
 
 // The iOS watchdog hooks. They run on every import, so they stay empty here.
@@ -69,7 +71,25 @@ static int fail(const char *message) {
     return 1;
 }
 
+// The game only runs at its own address. macOS picks random addresses for everything else and
+// sometimes takes that one, so start over until it is free.
+static void claim_game_address(char **argv) {
+    void *const base = (void *)0x140000000;
+    const size_t size = 0x2000000;
+    void *got = mmap(base, size, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    if (got != MAP_FAILED) munmap(got, size);
+    if (got == base) return;
+    int attempt = env_int("MEW_ATTEMPT") + 1;
+    char number[16], self[PATH_MAX];
+    uint32_t length = sizeof self;
+    if (attempt > 50 || _NSGetExecutablePath(self, &length)) return;
+    snprintf(number, sizeof number, "%d", attempt);
+    setenv("MEW_ATTEMPT", number, 1);
+    execv(self, argv);
+}
+
 int main(int argc, char **argv) {
+    claim_game_address(argv);
     const char *game = MEW_DEFAULT_GAME, *user = NULL;
     for (int i = 1; i < argc; i += 2) {
         if (i + 1 < argc && !strcmp(argv[i], "--game")) game = argv[i + 1];
@@ -94,10 +114,7 @@ int main(int argc, char **argv) {
     }
     snprintf(w64_userdir, sizeof w64_userdir, "%s", message);
 
-    w64_gles = 1;
-    w64_glcheck = env_int("W64_GLCHECK");
     w64_trace = env_int("W64_TRACE");
-    SDL_SetHint(SDL_HINT_OPENGL_ES_DRIVER, "1");
     install_crash_handler();
     w64_log("[mac] game %s, user %s", w64_gamedir, w64_userdir);
 
