@@ -14,4 +14,4 @@ if ! { cmake -S . -B build/native && cmake --build build/native --target mewgeni
     tail -20 "$log" >&2
     exit 1
 fi
-echo "Built build/native/mewgenics"
+echo "Built build/native/Mewgenics.app"

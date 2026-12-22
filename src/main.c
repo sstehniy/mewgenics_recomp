@@ -88,9 +88,17 @@ static void claim_game_address(char **argv) {
     execv(self, argv);
 }
 
+// An installed app carries the game files. A fresh build uses the ones in the repository.
+static const char *default_game(void) {
+    static char path[PATH_MAX], file[PATH_MAX + 32];
+    snprintf(path, sizeof path, "%sgame", SDL_GetBasePath());
+    snprintf(file, sizeof file, "%s/Mewgenics.exe", path);
+    return access(file, R_OK) ? MEW_DEFAULT_GAME : path;
+}
+
 int main(int argc, char **argv) {
     claim_game_address(argv);
-    const char *game = MEW_DEFAULT_GAME, *user = NULL;
+    const char *game = default_game(), *user = NULL;
     for (int i = 1; i < argc; i += 2) {
         if (i + 1 < argc && !strcmp(argv[i], "--game")) game = argv[i + 1];
         else if (i + 1 < argc && !strcmp(argv[i], "--user")) user = argv[i + 1];

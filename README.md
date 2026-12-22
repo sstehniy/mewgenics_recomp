@@ -1,6 +1,6 @@
 # Mewgenics for Apple Silicon
 
-This repository recompiles the Windows x64 build **1.1.21239** into a native ARM64 macOS program with its own Metal renderer. It boots, starts and loads games, and combat works. Whole battles with enemy turns, controllers and long sessions are untested.
+This repository recompiles the Windows x64 build **1.1.21239** into a native ARM64 macOS program with its own Metal renderer. It boots, starts and loads games, and plays through the first adventure: whole battles, a boss, level-ups, events and the return to the house. Later areas, controllers and long sessions are untested.
 
 ## Setup
 
@@ -20,18 +20,26 @@ The first command verifies both files by SHA-256, links only `Mewgenics.exe` and
 ```sh
 ./translate.sh
 ./compile.sh
-build/native/mewgenics
+open build/native/Mewgenics.app
 ```
 
 `./translate.sh` converts `Mewgenics.exe` to C in `build/game/gen`. Expect 56,259 functions, zero lift errors and 1,940 untranslated sites. Most of those sites are AVX code, which the runtime's CPUID hides from the game, or data decoded as instructions. The runtime logs a `[todo]` line for any site it reaches. Set `W64_TODO_FATAL=1` to stop there instead.
 
-`./compile.sh` compiles the result and links it with the [macOS host](src/main.c) as `build/native/mewgenics`. Both scripts leave unchanged files alone, so repeat runs only rebuild what changed. Logs are in `build/game/`.
+`./compile.sh` compiles the result and links it with the [macOS host](src/main.c) as `build/native/Mewgenics.app`. Both scripts leave unchanged files alone, so repeat runs only rebuild what changed. Logs are in `build/game/`.
 
-The game reads its files from `game/`. Saves and settings go to `~/Library/Application Support/Mewgenics Recomp`. Use `--game DIR` and `--user DIR` to change either.
+`./install.sh` puts the app in `/Applications` with its own copy of the game files, so it no longer needs this repository. On the same APFS disk the copy takes no extra space. Run it again after each build.
+
+A fresh build reads the game files from `game/`. Saves and settings go to `~/Library/Application Support/Mewgenics Recomp`. Run `build/native/Mewgenics.app/Contents/MacOS/Mewgenics` with `--game DIR` or `--user DIR` to change either.
 
 Runtime changes for macOS live in `patches/` and are applied to copies of the pinned sources:
 
-- **`sdl_bridge.c`** converts the pointer from points to pixels, which the game expects on Retina displays. It also removes the iPad resolution limit and opens a Metal window.
+- **`sdl_bridge.c`** converts the pointer from points to pixels, which the game expects on Retina displays.
+
+## Display and Game Mode
+
+[window.c](src/window.c) handles the game's window. The game has no resolution setting: full screen uses the display's current resolution and follows it when it changes. It fills 16:9 and 16:10 screens and adds black bars on other shapes. [widescreen.c](src/widescreen.c) enlarges the scenes whose art ends at 16:9, such as cutscenes and transitions. Its Fullscreen setting uses macOS's own full screen, which Game Mode requires.
+
+macOS turns Game Mode on by itself when the app is in front in full screen. Check it with `xcrun gamepolicyctl game-mode status`. If the policy is disabled, `xcrun gamepolicyctl game-mode set auto` restores the default.
 
 ## Graphics
 

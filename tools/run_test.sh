@@ -8,7 +8,7 @@ shift 2
 out="$PWD/build/run/$name-$(date +%H%M%S)"
 mkdir -p "$out/shots"
 env W64_SHOT_DIR="$out/shots" W64_SHOT_EVERY=4 "$@" \
-    build/native/mewgenics --user "${USER_DIR:-$PWD/build/run/user}" >"$out/log.txt" 2>&1 &
+    build/native/Mewgenics.app/Contents/MacOS/Mewgenics --user "${USER_DIR:-$PWD/build/run/user}" >"$out/log.txt" 2>&1 &
 pid=$!
 for ((i = 0; i < seconds; i++)); do
     kill -0 $pid 2>/dev/null || break

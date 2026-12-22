@@ -43,8 +43,8 @@ function(add_mac_host target generated)
   foreach(name IN LISTS patched_sources)
     list(TRANSFORM sources REPLACE "^${runtime}/src/${name}$" "${patched}/${name}")
   endforeach()
-  # gpu_bridge.c comes first so that its functions win over those in sdl_bridge.c.
-  add_executable(${target} src/gpu_bridge.c src/gpu.mm src/gpu_shader.cpp ${sources}
+  # gpu_bridge.c and window.c come first so that their functions win over those in sdl_bridge.c.
+  add_executable(${target} src/gpu_bridge.c src/window.c src/gpu.mm src/gpu_shader.cpp ${sources}
     "${runtime}/include/eh64.c" $<TARGET_OBJECTS:${target}_guest>)
   target_include_directories(${target} PRIVATE src "${runtime}/include" "${runtime}/src"
     "${generated}" "${third_party}/glslang-14.3.0")
@@ -90,7 +90,9 @@ set(game_gen "${CMAKE_CURRENT_SOURCE_DIR}/build/game/gen")
 file(GLOB game_units CONFIGURE_DEPENDS "${game_gen}/recomp_*.c")
 if(game_units)
   add_mac_host(mewgenics "${game_gen}" ${game_units})
-  target_sources(mewgenics PRIVATE src/main.c)
+  target_sources(mewgenics PRIVATE src/main.c src/widescreen.c)
+  set_target_properties(mewgenics PROPERTIES OUTPUT_NAME Mewgenics MACOSX_BUNDLE ON
+    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/src/Info.plist")
   target_compile_definitions(mewgenics PRIVATE
     MEW_DEFAULT_GAME="${CMAKE_CURRENT_SOURCE_DIR}/game")
   # Translated frames live on the host stack.
