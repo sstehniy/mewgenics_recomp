@@ -29,6 +29,8 @@ open build/native/Mewgenics.app
 
 `./install.sh` puts the app in `/Applications` with its own copy of the game files, so it no longer needs this repository. On the same APFS disk the copy takes no extra space. Run it again after each build.
 
+`./package.sh` makes `build/Mewgenics.dmg` with the same app inside. The image contains the game files, so don't share it. The app is not notarized: on another Mac, allow it once under System Settings > Privacy & Security.
+
 A fresh build reads the game files from `game/`. Saves and settings go to `~/Library/Application Support/Mewgenics Recomp`. Run `build/native/Mewgenics.app/Contents/MacOS/Mewgenics` with `--game DIR` or `--user DIR` to change either.
 
 Runtime changes for macOS live in `patches/` and are applied to copies of the pinned sources:
